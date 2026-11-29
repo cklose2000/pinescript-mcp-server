@@ -160,6 +160,37 @@ plot(myEma, "EMA")
     expect(history[0].content).toBe(script1);
   });
   
+  it('should not read history from outside the history directory', () => {
+    // Given: a saved version, so the history directory exists
+    const id = versionManager.saveVersion('//@version=5\nindicator("Inside")\n', 'inside');
+
+    // And a look-alike version planted next to the history directory, not in it
+    const outsideName = '.test_pinescript_outside';
+    const outsideDir = path.join(TEST_HISTORY_DIR, '..', outsideName);
+    fs.mkdirSync(outsideDir, { recursive: true });
+    fs.writeFileSync(path.join(outsideDir, 'x.pine'), 'secret');
+    fs.writeFileSync(
+      path.join(outsideDir, 'x.meta.json'),
+      JSON.stringify({ id: 'x', timestamp: 't', version: 'v5', valid: true, notes: 'outside' })
+    );
+
+    try {
+      // When / Then: IDs that are not 10 hex characters return nothing
+      const fresh = new VersionManager(TEST_HISTORY_DIR);
+      expect(fresh.getVersionHistory(`../${outsideName}`)).toEqual([]);
+      expect(fresh.getVersionHistory(`..\\${outsideName}`)).toEqual([]);
+      expect(fresh.getVersionHistory(path.resolve(outsideDir))).toEqual([]);
+      expect(fresh.getVersionHistory('')).toEqual([]);
+      expect(fresh.getVersion(`../${outsideName}`)).toBeUndefined();
+
+      // And a real ID still loads from disk
+      expect(VersionManager.isValidScriptId(id)).toBe(true);
+      expect(fresh.getVersionHistory(id).length).toBe(1);
+    } finally {
+      fs.rmSync(outsideDir, { recursive: true, force: true });
+    }
+  });
+
   it('should compare two script versions', () => {
     // Given
     const oldScript = `//@version=5
